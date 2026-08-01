@@ -1,0 +1,269 @@
+{
+  "name": "King Food - Fluxo de Atendimento",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "olaclick-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-olaclick",
+      "name": "Webhook Olaclick",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"ok\",\n  \"message\": \"Lead recebido com sucesso!\"\n}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Resposta Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [480, 480]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftExpression": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-phone",
+              "leftValue": "={{ $json.body.phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "condition-name",
+              "leftValue": "={{ $json.body.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "validate-lead",
+      "name": "Validar Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.z-api.com/instances/{{$env.ZAPI_INSTANCE}}/token/{{$env.ZAPI_TOKEN}}/send-text",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"phone\": \"{{ $json.body.phone }}\",\n  \"message\": \"Olá {{ $json.body.name }}! 👋\\n\\nAqui é da King Food Columbus! 🍔\\n\\nRecebemos seu contato e ficamos felizes pelo seu interesse!\\n\\nPara te atender melhor, me conta:\\n1️⃣ Qual item do cardápio mais te interessa?\\n2️⃣ É pra delivery ou retirada?\\n3️⃣ Qual seu CEP?\\n\\nResponde com o número ou escreve livre! 😊\"\n}",
+        "options": {}
+      },
+      "id": "whatsapp-welcome",
+      "name": "WhatsApp - Boas-vindas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.z-api.com/instances/{{$env.ZAPI_INSTANCE}}/token/{{$env.ZAPI_TOKEN}}/send-text",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"phone\": \"{{ $('Webhook Olaclick').item.json.body.phone }}\",\n  \"message\": \"Oi {{ $('Webhook Olaclick').item.json.body.name }}! Ainda tá com fome? 🍔\\n\\nTemos uma oferta especial pra você:\\n🔥 15% OFF no seu primeiro pedido!\\n\\nCódigo: KINGFOOD15\\n\\nVálido por 7 dias. Faz seu pedido: kingfood.online\"\n}",
+        "options": {}
+      },
+      "id": "whatsapp-followup",
+      "name": "WhatsApp - Follow-up 24h",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, 200]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{$env.GOOGLE_SHEET_ID}}",
+          "mode": "id"
+        },
+        "sheetName": "Sheet1",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "nome": "={{ $('Webhook Olaclick').item.json.body.name }}",
+            "telefone": "={{ $('Webhook Olaclick').item.json.body.phone }}",
+            "email": "={{ $('Webhook Olaclick').item.json.body.email || '' }}",
+            "origem": "={{ $('Webhook Olaclick').item.json.body.source || 'olaclick' }}",
+            "status": "novo",
+            "primeira_mensagem": "enviada",
+            "followup_24h": "pendente"
+          }
+        },
+        "options": {}
+      },
+      "id": "google-sheets",
+      "name": "Google Sheets - Registrar Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [780, 420]
+    },
+    {
+      "parameters": {
+        "amount": 1440,
+        "unit": "minutes"
+      },
+      "id": "wait-24h",
+      "name": "Esperar 24h",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1080, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftExpression": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-urgency",
+              "leftValue": "={{ $json.body.urgency }}",
+              "rightValue": "alta",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-urgency",
+      "name": "Urgência Alta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/{{$env.TELEGRAM_BOT_TOKEN}}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"chat_id\": \"{{ $env.TELEGRAM_CHAT_ID }}\",\n  \"text\": \"🚨 LEAD QUENTE King Food!\\n\\nNome: {{ $('Webhook Olaclick').item.json.body.name }}\\nTelefone: {{ $('Webhook Olaclick').item.json.body.phone }}\\nInteresse: {{ $('Webhook Olaclick').item.json.body.interest || 'não informado' }}\\n\\nAtendimento humano recomendado!\"\n}",
+        "options": {}
+      },
+      "id": "telegram-alert",
+      "name": "Telegram - Alerta Lead Quente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 60]
+    }
+  ],
+  "connections": {
+    "Webhook Olaclick": {
+      "main": [
+        [
+          {
+            "node": "Validar Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resposta Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Lead": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp - Boas-vindas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Google Sheets - Registrar Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "WhatsApp - Boas-vindas": {
+      "main": [
+        [
+          {
+            "node": "Esperar 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 24h": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp - Follow-up 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "king-food"
+    },
+    {
+      "name": "atendimento"
+    }
+  ]
+}
